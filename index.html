@@ -79,6 +79,7 @@ form[data-form=ai]{display:grid;gap:12px}.think{background:var(--sun);border-rad
 #toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:30;margin:auto;max-width:440px;display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--ink);color:#fff;border-radius:18px;padding:12px 18px;font-weight:700;transform:translateY(calc(100% + 80px));transition:transform .25s,visibility .25s;visibility:hidden;pointer-events:none;box-shadow:0 0 0 3px rgba(255,255,255,.35)}#toast.on{transform:none;visibility:visible;pointer-events:auto}#toast button{font:400 17px var(--disp);color:var(--sun);min-height:32px}
 /* plusieurs téléphones */
 #net{position:fixed;left:50%;top:max(8px,env(safe-area-inset-top));z-index:25;transform:translate(-50%,-90px);background:var(--sun);color:var(--ink);font-weight:800;font-size:15px;border-radius:14px;padding:9px 16px;width:max-content;max-width:calc(100vw - 32px);transition:transform .25s,visibility .25s;visibility:hidden}#net.on{transform:translate(-50%,0);visibility:visible}
+#dbg{position:fixed;left:8px;bottom:8px;z-index:24;margin:0;background:rgba(27,16,51,.86);color:#fff;font:12px/1.5 ui-monospace,Menlo,monospace;padding:7px 10px;border-radius:9px;pointer-events:none}
 .invite{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:16px;align-items:center}.qr{width:100%;height:auto;fill:var(--ink);stroke:none;background:#fff;display:block}.invite small{font-weight:700;opacity:.8}.invite p{font-size:14.5px;line-height:1.35;overflow-wrap:anywhere;margin-top:6px}.code{display:block;font:900 clamp(27px,8.4vw,36px)/1.1 var(--txt);letter-spacing:.07em}
 .chip.off{opacity:.45}.chip small{font-size:13px;font-weight:700;margin:0 4px 0 8px;opacity:.8}.pad{width:12px}.side h3{padding:8px 6px;font-size:17px}.guest .hero{margin:0 0 -17px}.guest .hero .dial{--h:min(44vw,24dvh,220px);position:relative;z-index:1}
 form[data-form=join],form[data-form=make]{display:grid;gap:14px}input.big5{font:900 30px var(--txt);letter-spacing:.24em;text-align:center;text-transform:uppercase;min-height:62px}
@@ -662,7 +663,7 @@ const Net = (() => {
 
   /* Une connexion à un relais : elle se rouvre toute seule */
   class Link {
-    constructor(url, net) { [this.url, this.user] = [].concat(url); this.net = net; this.wait = 900; this.ok = false; this.dead = false; this.rx = 0; this.open(); }
+    constructor(url, net) { [this.url, this.user] = [].concat(url); this.net = net; this.wait = 900; this.ok = false; this.dead = false; this.rx = 0; this.n = 0; this.open(); }
     open() {
       if (this.dead) return; clearTimeout(this.rt); let ws; try { ws = new WebSocket(this.url, ['mqtt']); } catch (e) { return this.again(); }
       ws.binaryType = 'arraybuffer'; this.ws = ws; this.ok = false; this.buf = new Uint8Array(0);
@@ -682,7 +683,7 @@ const Net = (() => {
     read(t, h, b) {
       if (t === 2) { if (b[1] === 0) this.send(pkt(0x82, [0, 1], str(this.net.topic), [0])); else { this.drop(); this.again(); } }
       else if (t === 9) { this.ok = true; this.wait = 900; clearInterval(this.ping); this.ping = setInterval(() => { if (Date.now() - this.rx > 60000) { this.drop(); this.open(); } else this.send(new Uint8Array([0xc0, 0])); }, 20000); this.net.state(); }
-      else if (t === 3) { const n = b[0] << 8 | b[1]; this.net.raw(b.slice(2 + n + ((h >> 1 & 3) ? 2 : 0))); }
+      else if (t === 3) { this.n++; const n = b[0] << 8 | b[1]; this.net.raw(b.slice(2 + n + ((h >> 1 & 3) ? 2 : 0))); }
     }
     send(b) { const w = this.ws; if (w && w.readyState === 1 && w.bufferedAmount < 80000) try { w.send(b); return true; } catch (e) {} return false; }
     close() { this.dead = true; clearTimeout(this.rt); const w = this.ws; this.drop(); if (w) try { w.close(); } catch (e) {} }
@@ -699,6 +700,7 @@ const Net = (() => {
     }
     get up() { return this.links.filter(l => l.ok).length; }
     state() { if (!this.off) this.onState(this.up); }
+    info() { return this.links.map(l => `${l.ok ? 'ok ' : '-- '} ${l.url.split(/[/:]+/)[1]} (${l.n} reçus)`).join('\n'); }
     async send(o, live) {
       if (!this.key || this.off) return; const m = enc(JSON.stringify({ ...o, f: this.me, z: this.ses, q: ++this.q })), iv = crypto.getRandomValues(new Uint8Array(12));
       const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, m)), p = pkt(0x30, str(this.topic), iv, ct);
@@ -1427,9 +1429,11 @@ SCR.wait = () => `<main class="page"><header class="top">${ico('quitroom', 'x', 
 AFTER.wait = () => { const d = new Dial($('#poil')); d.paws = false; d.set({ lid: 0, alive: true, grab: null, label: 'Poil cherche la partie' }); };
 const waitMsg = () => { const s = Date.now() - R.t; return s < 9000 ? 'On cherche le téléphone qui a créé la partie.' : R.up ? `Personne ne répond avec le code ${R.code}. Vérifie-le, et demande à celui qui a créé la partie de rouvrir le jeu.` : 'Impossible de joindre les relais. Vérifie ta connexion, ou essaie en 4G.'; };
 
-/* ---------- surveillance de la connexion ---------- */
+/* ---------- surveillance de la connexion ----------
+   Pour dépanner : ajouter ?relais à la fin de l'adresse affiche en bas de l'écran les relais joints et le nombre de messages reçus. */
+const DBG = /[?&]relais\b/.test(location.search);
 function banner() {
-  const e = $('#net'); let t = ''; if (R && V.scr !== 'wait') { if (!R.up) { R.down = R.down || Date.now(); if (Date.now() - R.down > 2500) t = 'Connexion perdue, on réessaie...'; } else { R.down = 0; if (!R.host && Date.now() - R.hseen > 9500) t = `On attend le téléphone de ${R.hn || 'l’hôte'}...`; } }
+  const e = $('#net'); let t = ''; if (R && V.scr !== 'wait') { if (!R.up) { R.down = R.down || Date.now(); const s = Date.now() - R.down; if (s > 2500) t = s < 15000 ? 'Connexion perdue, on réessaie...' : 'Toujours pas de connexion. Essaie en 4G.'; } else { R.down = 0; if (!R.host && Date.now() - R.hseen > 9500) t = `On attend le téléphone de ${R.hn || 'l’hôte'}...`; } }
   if (e._t !== t) { e._t = t; e.textContent = ty(t); e.classList.toggle('on', !!t); }
 }
 setInterval(() => {
@@ -1438,7 +1442,7 @@ setInterval(() => {
     let ch = false; for (const p of R.ps) { const on = p.id === ME.id || now - (R.seen[p.id] || 0) < GONE; if (!!R.on[p.id] !== on) { if (on) R.on[p.id] = 1; else delete R.on[p.id]; ch = true; } }
     if (ch) { if (!G) R.ps = R.ps.filter(p => R.on[p.id] || now - (R.seen[p.id] || 0) < 45000); changed(); } if (now - R.hb > 3500) { R.hb = now; R.net.send({ k: 'hb', v: R.rev }); }
   } else { if (now - R.hb > (R.rev < 0 ? 1500 : 3500)) { R.hb = now; hi(); } const w = $('#wmsg'); if (w) w.textContent = ty(waitMsg()); }
-  banner();
+  banner(); if (DBG) { let e = $('#dbg'); if (!e) { e = document.createElement('pre'); e.id = 'dbg'; document.body.append(e); } e.textContent = R.net.info(); }
 }, 1000);
 let hid = 0; document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hid = Date.now(); return; } if (!R || !hid || Date.now() - hid < 2500) return; const now = Date.now();
