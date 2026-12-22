@@ -15,6 +15,8 @@ Tout le jeu tient dans `index.html`. À plusieurs, le téléphone qui a créé l
 
 Si les téléphones ne se voient pas, ouvrir le jeu avec `?relais` à la fin de l'adresse : la partie affiche en bas de l'écran les relais joints.
 
+Le site s'affiche depuis la branche `gh-pages`. Chaque mise à jour part donc sur `main` et sur `gh-pages`.
+
 Si l'adresse du site change, il faut mettre à jour l'image d'aperçu (`og:image`) dans `index.html`.
 
 Polices embarquées : Bagel Fat One et Figtree (licence OFL).
