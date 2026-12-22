@@ -1,0 +1,15 @@
+{
+  "name": "Pile-Poil",
+  "short_name": "Pile-Poil",
+  "description": "Jeu d'ambiance entre amis, sur un ou plusieurs téléphones.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FF7A5C",
+  "theme_color": "#FF7A5C",
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
