@@ -655,7 +655,7 @@ const qrPath = txt => {
 const Net = (() => {
   /* Les deux premiers passent par le port 443, celui des sites web : ils marchent même sur les Wi-Fi qui bloquent les autres.
      Le deuxième demande un nom d'utilisateur, « public », qu'il donne à tout le monde sur son site. */
-  const LIST = self.__RELAYS || ['wss://mqtt.eclipseprojects.io/mqtt', ['wss://public.cloud.shiftr.io/', 'public'], 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  const LIST = self.__RELAYS || ['wss://iot.coreflux.cloud/mqtt', ['wss://public.cloud.shiftr.io/', 'public'], 'wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
   const enc = s => new TextEncoder().encode(s), dec = b => new TextDecoder().decode(b), rand = () => Math.random().toString(36).slice(2, 11);
   const len = n => { const o = []; do { let d = n % 128; n = Math.floor(n / 128); if (n) d |= 128; o.push(d); } while (n); return o; };
   const str = s => { const b = enc(s); return [b.length >> 8, b.length & 255, ...b]; };
@@ -663,14 +663,14 @@ const Net = (() => {
 
   /* Une connexion à un relais : elle se rouvre toute seule */
   class Link {
-    constructor(url, net) { [this.url, this.user] = [].concat(url); this.net = net; this.wait = 900; this.ok = false; this.dead = false; this.rx = 0; this.n = 0; this.open(); }
+    constructor(url, net) { [this.url, this.user] = [].concat(url); this.net = net; this.wait = 900; this.ok = false; this.dead = false; this.rx = 0; this.n = 0; this.a = 0; this.end = ''; this.open(); }
     open() {
       if (this.dead) return; clearTimeout(this.rt); let ws; try { ws = new WebSocket(this.url, ['mqtt']); } catch (e) { return this.again(); }
-      ws.binaryType = 'arraybuffer'; this.ws = ws; this.ok = false; this.buf = new Uint8Array(0);
-      const guard = setTimeout(() => { if (!this.ok && this.ws === ws) { this.drop(); this.again(); } }, 8000);
+      ws.binaryType = 'arraybuffer'; this.ws = ws; this.a++; this.ok = false; this.buf = new Uint8Array(0);
+      const guard = setTimeout(() => { if (!this.ok && this.ws === ws) { this.end = 'trop lent'; this.drop(); this.again(); } }, 8000);
       ws.onopen = () => { try { ws.send(pkt(0x10, [0, 4, 77, 81, 84, 84, 4, this.user ? 0xc2 : 2, 0, 45], str('pp' + rand()), this.user ? [...str(this.user), ...str(this.user)] : [])); } catch (e) {} };
       ws.onmessage = e => { if (this.ws !== ws) return; this.rx = Date.now(); this.feed(new Uint8Array(e.data)); };
-      ws.onclose = () => { clearTimeout(guard); if (this.ws === ws) { this.drop(); this.again(); } };
+      ws.onclose = e => { clearTimeout(guard); if (this.ws === ws) { this.end = 'fermé ' + e.code; this.drop(); this.again(); } };
     }
     drop() { const w = this.ws, was = this.ok; this.ws = null; this.ok = false; clearInterval(this.ping); if (w) try { w.onclose = null; w.close(); } catch (e) {} if (was) this.net.state(); }
     again() { if (this.dead) return; clearTimeout(this.rt); this.rt = setTimeout(() => this.open(), this.wait + Math.random() * 300); this.wait = Math.min(12000, this.wait * 1.8); }
@@ -681,7 +681,7 @@ const Net = (() => {
       this.buf = b.slice(o);
     }
     read(t, h, b) {
-      if (t === 2) { if (b[1] === 0) this.send(pkt(0x82, [0, 1], str(this.net.topic), [0])); else { this.drop(); this.again(); } }
+      if (t === 2) { if (b[1] === 0) this.send(pkt(0x82, [0, 1], str(this.net.topic), [0])); else { this.end = 'refus ' + b[1]; this.drop(); this.again(); } }
       else if (t === 9) { this.ok = true; this.wait = 900; clearInterval(this.ping); this.ping = setInterval(() => { if (Date.now() - this.rx > 60000) { this.drop(); this.open(); } else this.send(new Uint8Array([0xc0, 0])); }, 20000); this.net.state(); }
       else if (t === 3) { this.n++; const n = b[0] << 8 | b[1]; this.net.raw(b.slice(2 + n + ((h >> 1 & 3) ? 2 : 0))); }
     }
@@ -700,7 +700,7 @@ const Net = (() => {
     }
     get up() { return this.links.filter(l => l.ok).length; }
     state() { if (!this.off) this.onState(this.up); }
-    info() { return this.links.map(l => `${l.ok ? 'ok ' : '-- '} ${l.url.split(/[/:]+/)[1]} (${l.n} reçus)`).join('\n'); }
+    info() { return this.links.map(l => `${l.ok ? 'ok ' : '-- '} ${l.url.split(/[/:]+/)[1]} : ${l.n} reçus, essai ${l.a}${l.end ? ', ' + l.end : ''}`).join('\n'); }
     async send(o, live) {
       if (!this.key || this.off) return; const m = enc(JSON.stringify({ ...o, f: this.me, z: this.ses, q: ++this.q })), iv = crypto.getRandomValues(new Uint8Array(12));
       const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, m)), p = pkt(0x30, str(this.topic), iv, ct);
