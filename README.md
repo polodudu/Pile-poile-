@@ -11,7 +11,7 @@ Jeu d'ambiance entre amis. Une cible est cachée sur un cadran entre deux extrê
 
 ## Comment ça marche
 
-Tout le jeu tient dans `index.html`. À plusieurs, le téléphone qui a créé la partie la fait tourner. Les téléphones se parlent par trois relais MQTT publics et gratuits, avec des messages chiffrés par une clé tirée du code de la partie. Rien n'est enregistré sur un serveur.
+Tout le jeu tient dans `index.html`. À plusieurs, le téléphone qui a créé la partie la fait tourner. Les téléphones se parlent par plusieurs relais MQTT publics et gratuits, avec des messages chiffrés par une clé tirée du code de la partie. Rien n'est enregistré sur un serveur.
 
 Si l'adresse du site change, il faut mettre à jour l'image d'aperçu (`og:image`) dans `index.html`.
 
